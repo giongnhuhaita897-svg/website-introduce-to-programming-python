@@ -16,6 +16,14 @@ def safe_list(value):
     return []
 
 
+def format_version_subtitle(version_info):
+    if not isinstance(version_info, dict):
+        return ""
+    version = safe_text(version_info.get("version"), "N/A")
+    modified = safe_text(version_info.get("modified"), "N/A")
+    return f"Dataset Version: {version} | Modified: {modified}"
+
+
 
 # 1. DISPLAY TECHNIQUE DETAILS
 
@@ -56,7 +64,10 @@ def render_technique_detail(tech):
         for mitigation in mitigations:
             if not isinstance(mitigation, dict):
                 continue
-            st.markdown(f"**{safe_text(mitigation.get('name'), 'Unknown')}**")
+            mit_id = safe_text(mitigation.get("id")).strip()
+            mit_name = safe_text(mitigation.get("name"), "Unknown")
+            heading = f"{mit_id} - {mit_name}" if mit_id and mit_id != "N/A" else mit_name
+            st.markdown(f"**{heading}**")
             st.write(
                 mitigation.get(
                     "description", "No description available."
@@ -164,13 +175,15 @@ def count_tactic_types(techniques):
 
 # 5. PLOT TACTIC CHART
 
-def plot_tactic_chart(tactic_names, counts):
+def plot_tactic_chart(tactic_names, counts, version_info=None):
 
     fig, ax = plt.subplots(figsize=(10, 5))
 
     ax.bar(tactic_names, counts)
 
-    ax.set_title("Number of Techniques by Tactic")
+    subtitle = format_version_subtitle(version_info)
+    title = "Number of Techniques by Tactic"
+    ax.set_title(f"{title}\n{subtitle}" if subtitle else title)
     ax.set_xlabel("Tactic")
     ax.set_ylabel("Number of Techniques")
 
@@ -184,13 +197,15 @@ def plot_tactic_chart(tactic_names, counts):
 
 # 6. PLOT PLATFORM CHART
 
-def plot_platform_chart(platform_names, counts):
+def plot_platform_chart(platform_names, counts, version_info=None):
 
     fig, ax = plt.subplots(figsize=(10, 5))
 
     ax.bar(platform_names, counts)
 
-    ax.set_title("Number of Techniques by Platform")
+    subtitle = format_version_subtitle(version_info)
+    title = "Number of Techniques by Platform"
+    ax.set_title(f"{title}\n{subtitle}" if subtitle else title)
     ax.set_xlabel("Platform")
     ax.set_ylabel("Number of Techniques")
 
@@ -204,7 +219,7 @@ def plot_platform_chart(platform_names, counts):
 
 # 7. PLOT TACTIC TYPE CHART
 
-def plot_tactic_type_chart(labels, counts):
+def plot_tactic_type_chart(labels, counts, version_info=None):
 
     fig, ax = plt.subplots(figsize=(7, 5))
 
@@ -215,7 +230,9 @@ def plot_tactic_type_chart(labels, counts):
         startangle=90
     )
 
-    ax.set_title("Single-Tactic vs Multiple-Tactic")
+    subtitle = format_version_subtitle(version_info)
+    title = "Single-Tactic vs Multiple-Tactic"
+    ax.set_title(f"{title}\n{subtitle}" if subtitle else title)
 
     plt.tight_layout()
 
@@ -226,7 +243,7 @@ def plot_tactic_type_chart(labels, counts):
 
 # 8. RENDER ALL SUMMARY PLOTS
 
-def render_summary_plots(techniques):
+def render_summary_plots(techniques, version_info=None):
 
     if not techniques:
         st.info("No technique data available.")
@@ -238,7 +255,7 @@ def render_summary_plots(techniques):
     tactic_names, tactic_counts = count_by_tactic(techniques)
 
     if len(tactic_names) > 0:
-        plot_tactic_chart(tactic_names, tactic_counts)
+        plot_tactic_chart(tactic_names, tactic_counts, version_info=version_info)
 
         st.write("Tactic statistics:")
 
@@ -253,7 +270,7 @@ def render_summary_plots(techniques):
     platform_names, platform_counts = count_by_platform(techniques)
 
     if len(platform_names) > 0:
-        plot_platform_chart(platform_names, platform_counts)
+        plot_platform_chart(platform_names, platform_counts, version_info=version_info)
     else:
         st.info("No platform data available.")
 
@@ -263,7 +280,7 @@ def render_summary_plots(techniques):
     labels, tactic_type_counts, no_tactic = count_tactic_types(techniques)
 
     if sum(tactic_type_counts) > 0:
-        plot_tactic_type_chart(labels, tactic_type_counts)
+        plot_tactic_type_chart(labels, tactic_type_counts, version_info=version_info)
     else:
         st.info("No tactic data available for classification.")
 

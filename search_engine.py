@@ -49,11 +49,12 @@ def build_indexes(techniques):
     return {"by_id": by_id, "by_tactic": by_tactic, "by_platform": by_platform}
 
 
-def search_by_id(techniques, tech_id):
+def search_by_id(techniques, tech_id, indexes=None):
     target_id = safe_text(tech_id).strip().upper()
     if not target_id:
         return None
-    indexes = build_indexes(techniques)
+    if indexes is None:
+        indexes = build_indexes(techniques)
     return indexes["by_id"].get(target_id)
 
 
@@ -74,45 +75,45 @@ def search_by_keyword(techniques, keyword):
     return results
 
 
-def search_and_filter(techniques, keyword="", tactic="All", platform="All", multi_only=False, sort_by="ID (A-Z)"):
-    results = search_by_keyword(techniques, keyword)
+def search_and_filter(techniques, keyword="", tactic="All", platform="All", multi_only=False, sort_by="ID (A-Z)", indexes=None):
     tactic_value = safe_text(tactic).strip().lower()
     platform_value = safe_text(platform).strip().lower()
+
+    candidates = techniques
+    use_tactic = bool(tactic_value and tactic_value != "all")
+    use_platform = bool(platform_value and platform_value != "all")
+    if use_tactic or use_platform:
+        if indexes is None:
+            indexes = build_indexes(techniques)
+        selected_ids = None
+        if use_tactic:
+            tactic_matches = indexes.get("by_tactic", {}).get(tactic_value, [])
+            selected_ids = {safe_text(item.get("id")).strip().upper() for item in tactic_matches}
+        if use_platform:
+            platform_matches = indexes.get("by_platform", {}).get(platform_value, [])
+            platform_ids = {safe_text(item.get("id")).strip().upper() for item in platform_matches}
+            selected_ids = platform_ids if selected_ids is None else selected_ids & platform_ids
+        if selected_ids is None:
+            candidates = []
+        else:
+            candidates = [
+                tech for tech in techniques
+                if isinstance(tech, dict) and safe_text(tech.get("id")).strip().upper() in selected_ids
+            ]
+
+    results = search_by_keyword(candidates, keyword)
     filtered = []
     for tech in results:
-        include = True
         tactics = safe_list(tech.get("tactics"))
-        platforms = safe_list(tech.get("platforms"))
-        if tactic_value and tactic_value != "all":
-            found = False
-            for item in tactics:
-                if safe_text(item).strip().lower() == tactic_value:
-                    found = True
-            if not found:
-                include = False
-        if platform_value and platform_value != "all":
-            found = False
-            for item in platforms:
-                if safe_text(item).strip().lower() == platform_value:
-                    found = True
-            if not found:
-                include = False
         if multi_only and len(tactics) < 2:
-            include = False
-        if include:
-            filtered.append(tech)
+            continue
+        filtered.append(tech)
 
     sort_name = "name" in safe_text(sort_by).lower()
-    for index in range(len(filtered)):
-        for other_index in range(index + 1, len(filtered)):
-            if sort_name:
-                first = safe_text(filtered[index].get("name")).lower()
-                second = safe_text(filtered[other_index].get("name")).lower()
-            else:
-                first = safe_text(filtered[index].get("id")).upper()
-                second = safe_text(filtered[other_index].get("id")).upper()
-            if first > second:
-                filtered[index], filtered[other_index] = filtered[other_index], filtered[index]
+    if sort_name:
+        filtered.sort(key=lambda tech: safe_text(tech.get("name")).lower())
+    else:
+        filtered.sort(key=lambda tech: safe_text(tech.get("id")).upper())
     return filtered
 
 

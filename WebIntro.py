@@ -1,4 +1,5 @@
 import csv
+import os
 import streamlit as st
 
 import data_loader
@@ -6,23 +7,43 @@ import search_engine
 import detail_view
 
 
+ENTERPRISE_FILE = "enterprise-attack-20.0.json"
+SAMPLE_FILE = "sample_attack.json"
+
+
+def summarize_description(text, max_length=120):
+    cleaned = " ".join(str(text or "").split())
+    if len(cleaned) <= max_length:
+        return cleaned
+    return cleaned[:max_length].rstrip() + "..."
+
+
+@st.cache_data(show_spinner="Đang nạp và lập chỉ mục dữ liệu MITRE ATT&CK...")
+def load_dataset_and_indexes(filepath, file_mtime):
+    techniques, version_info = data_loader.load_techniques(filepath)
+    indexes = search_engine.build_indexes(techniques)
+    unique_values = search_engine.get_unique_tactics_and_platforms(techniques)
+    return techniques, version_info, indexes, unique_values
+
+
 st.set_page_config(page_title="MITRE ATT&CK Browser", layout="wide")
 st.title("MITRE ATT&CK Technique Browser")
 
-try:
-    techniques, version_info = data_loader.load_techniques("enterprise-attack-20.0.json")
+if os.path.exists(ENTERPRISE_FILE):
+    active_file = ENTERPRISE_FILE
+    active_mtime = os.path.getmtime(ENTERPRISE_FILE)
     dataset_source = "Enterprise STIX 2.1"
-except FileNotFoundError:
+else:
     st.warning("Không tìm thấy enterprise-attack-20.0.json. Đang dùng sample_attack.json (20 kỹ thuật mẫu).")
-    techniques, version_info = data_loader.load_techniques("sample_attack.json")
+    active_file = SAMPLE_FILE
+    active_mtime = os.path.getmtime(SAMPLE_FILE) if os.path.exists(SAMPLE_FILE) else 0
     dataset_source = "Sample normalized techniques"
+
+techniques, version_info, indexes, unique_values = load_dataset_and_indexes(active_file, active_mtime)
 
 dataset_version = version_info.get("version") or "N/A"
 dataset_date = version_info.get("modified") or "N/A"
 st.caption(f"Dataset: {dataset_source} | Version: {dataset_version} | Modified: {dataset_date}")
-
-indexes = search_engine.build_indexes(techniques)
-unique_values = search_engine.get_unique_tactics_and_platforms(techniques)
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Tổng kỹ thuật", len(techniques))
@@ -56,6 +77,7 @@ ket_qua = search_engine.search_and_filter(
     platform=platform,
     multi_only=multi_only,
     sort_by=sort_by,
+    indexes=indexes,
 )
 st.write("Số kỹ thuật tìm thấy:", len(ket_qua))
 cot_trai, cot_phai = st.columns(2)
@@ -67,6 +89,7 @@ with cot_trai:
         rows.append({
             "ID": tech.get("id") or "N/A",
             "Name": tech.get("name") or "",
+            "Summary": summarize_description(tech.get("description")),
             "Tactics": ", ".join(tech.get("tactics") or []),
             "Platforms": ", ".join(tech.get("platforms") or []),
         })
@@ -88,7 +111,7 @@ with cot_phai:
     detail_view.render_technique_detail(selected_tech)
 
 st.subheader("Thống kê và biểu đồ")
-detail_view.render_summary_plots(ket_qua)
+detail_view.render_summary_plots(ket_qua, version_info=version_info)
 
 st.sidebar.subheader("Xuất báo cáo CSV")
 if st.sidebar.button("Lưu normalized_techniques.csv"):
